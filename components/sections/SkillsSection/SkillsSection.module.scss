@@ -65,20 +65,50 @@ section.SkillsSection {
     }
   }
 
-  &List {
+  &Groups {
     display: grid;
-    gap: 2rem;
-    grid-template-columns: repeat(3, 1fr);
-    list-style: none;
+    margin-inline: calc(-1 * var(--width-section-gap));
+  }
 
-    @include respond(1000px) {
-      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  &Group {
+    display: grid;
+    gap: 1.5rem;
+    padding: 2rem var(--width-section-gap);
+    opacity: 0;
+    translate: 0 2rem;
+
+    border-top: var(--border-stripes);
+
+    &:last-child {
+      padding-bottom: 0;
+    }
+
+    &Header {
+      font-size: 1.2rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-color-paragraph-light);
+
+      // Line up with the left edge of the first skill's icon
+      // (matches the skill pill's horizontal padding)
+      padding-left: 1.5rem;
+
+      @include respond(1000px) {
+        text-align: center;
+      }
     }
   }
 
-  &ListItem {
-    opacity: 0;
-    translate: 0 2rem;
+  &List {
+    display: grid;
+    gap: 0.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    list-style: none;
+
+    @include respond(1000px) {
+      grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    }
   }
 }
 
@@ -130,8 +160,15 @@ section.SkillsSection {
   width: 100%;
   height: 100%;
   display: grid;
-  align-items: center;
-  padding: var(--width-section-gap);
+  align-items: start;
+  // Extra vertical room: the panel keeps this distance from the top of the
+  // screen while following the scroll, and from the bottom of the section
+  padding: calc(2 * var(--width-section-gap)) var(--width-section-gap);
 
   @include backgroundStripes();
+
+  @include respond(1000px) {
+    align-items: center;
+    padding: var(--width-section-gap);
+  }
 }

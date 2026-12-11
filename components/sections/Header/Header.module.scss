@@ -80,7 +80,7 @@
   height: 100%;
   width: 100%;
   position: relative;
-  border-radius: var(--border-radius);
+  @include squircle;
   overflow: hidden;
 
   opacity: 0;

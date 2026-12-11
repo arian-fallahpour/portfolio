@@ -6,6 +6,7 @@ import Image from "next/image";
 import Button from "@/components/elements/Button/Button";
 
 import socials from "@/data/socials-data";
+import educationData from "@/data/education-data";
 import { stagger, useAnimate, useInView } from "motion/react";
 import { join } from "@/utils/helpers";
 
@@ -64,10 +65,12 @@ const Header = () => {
           >
             Arian Fallahpour
           </h1>
-          <p className={join("paragraph", classes.ContentIntro)}>Welcome to my portfolio!</p>
+          <p className={join("paragraph", classes.ContentIntro)}>
+            {educationData.university.program} @ {educationData.university.name}
+          </p>
           <p className={join("paragraph", classes.ContentDescription)}>
-            I showcase many of my greatest achievements, skills, hobbies, projects, and more so that
-            you can get to know me a bit better.
+            I build and ship production features in high-stakes environments, writing reliable,
+            well-tested code from design to deployment.
           </p>
           <div className={classes.Links}>
             {socials.map((social) => (

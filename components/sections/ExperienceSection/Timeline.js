@@ -1,6 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef } from "react";
 import classes from "./ExperienceSection.module.scss";
-import { useScroll, motion, useTransform, useMotionValueEvent, useSpring } from "motion/react";
+import {
+  useScroll,
+  motion,
+  useTransform,
+  useMotionValue,
+  useMotionValueEvent,
+  useSpring,
+} from "motion/react";
 
 const Timeline = () => {
   const ref = useRef();
@@ -8,26 +15,27 @@ const Timeline = () => {
     target: ref,
     offset: ["start 75%", "end 75%"],
   });
-  const [timelineHeight, setTimelineHeight] = useState(0);
-  const [progressHeight, setProgressHeight] = useState(0);
-  const scrollOffset = useTransform(scrollYProgress, [0, 1], [0, timelineHeight]);
-  const scrollOffsetSpring = useSpring(scrollOffset, {
+
+  // Only ever grow: keep the furthest progress reached so scrolling back up
+  // doesn't retract the line
+  const maxProgress = useMotionValue(0);
+  useMotionValueEvent(scrollYProgress, "change", (latest) => {
+    if (latest > maxProgress.get()) maxProgress.set(latest);
+  });
+
+  const progressSpring = useSpring(maxProgress, {
     stiffness: 100,
     damping: 30,
     restDelta: 0.001,
   });
 
-  useMotionValueEvent(scrollOffsetSpring, "change", (latest) => {
-    setProgressHeight((p) => (latest > p ? latest : p));
-  });
-
-  useEffect(() => {
-    setTimelineHeight(ref.current.offsetHeight);
-  }, []);
+  // A percentage of the timeline, so it always reaches the end even when the
+  // timeline's size changes after mount
+  const height = useTransform(progressSpring, (v) => `${Math.min(v, 1) * 100}%`);
 
   return (
     <div ref={ref} className={classes.Timeline}>
-      <motion.span className={classes.TimelineProgress} style={{ height: progressHeight }} />
+      <motion.span className={classes.TimelineProgress} style={{ height }} />
     </div>
   );
 };
