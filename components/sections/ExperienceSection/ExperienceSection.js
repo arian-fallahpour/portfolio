@@ -10,7 +10,7 @@ import Timeline from "./Timeline";
 
 const animations = [
   {
-    selector: `.${classes.Header} `,
+    selector: `.${classes.Header} > *`,
     styles: { opacity: 1, translate: 0 },
     options: { duration: 0.5 },
   },
@@ -42,8 +42,11 @@ const ExperienceSection = () => {
               index={i}
               duration={experience.duration}
               name={experience.name}
+              logoSrc={experience.logoSrc}
+              logoColor={experience.logoColor}
               role={experience.role}
               list={experience.list}
+              tags={experience.tags}
             />
           ))}
         </ul>

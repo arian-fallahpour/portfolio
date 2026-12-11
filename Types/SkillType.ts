@@ -1,5 +1,11 @@
 export enum Skill {
   Python = "Python",
+  PyTorch = "PyTorch",
+  TensorFlow = "TensorFlow",
+  NumPy = "NumPy",
+  Pandas = "pandas",
+  Matplotlib = "Matplotlib",
+  Jupyter = "Jupyter",
   JavaScript = "JavaScript",
   TypeScript = "TypeScript",
   Java = "Java",
@@ -20,7 +26,15 @@ export enum Skill {
   Linux = "Linux",
 }
 
+export enum SkillDomain {
+  Languages = "Languages",
+  WebDevelopment = "Web Development",
+  MachineLearning = "Machine Learning",
+  ToolsAndCloud = "Tools & Cloud",
+}
+
 export type SkillsType = {
   name: Skill;
+  domain: SkillDomain;
   Icon: React.ComponentType<any> | null;
 };

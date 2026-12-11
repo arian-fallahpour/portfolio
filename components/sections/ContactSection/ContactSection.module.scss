@@ -107,7 +107,7 @@ section.ContactSection {
 .Image {
   position: relative;
   aspect-ratio: 1;
-  border-radius: var(--border-radius);
+  @include squircle;
   overflow: hidden;
 
   opacity: 0;
