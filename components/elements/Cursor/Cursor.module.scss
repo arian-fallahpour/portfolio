@@ -1,5 +1,6 @@
 .Cursor,
 .Ring,
+.Aura,
 .Dot {
   z-index: 9999;
   position: fixed;
@@ -27,6 +28,26 @@
 
   border: 2px dashed white;
   mix-blend-mode: difference;
+}
+
+.Aura {
+  z-index: 10000;
+  // Sized and placed over the hovered element from script, clipping the aura to it
+  translate: none;
+  overflow: hidden;
+
+  mix-blend-mode: difference;
+}
+
+.AuraShape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  // Softens the outline so the blob reads as a glow rather than a shape
+  filter: blur(3px);
 }
 
 .Dot {

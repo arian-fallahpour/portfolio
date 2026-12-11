@@ -49,7 +49,7 @@ const Code = ({ isVisible, delay, duration }) => {
 
   return (
     <Magnetic ref={scope} className={classes.Code}>
-      <div className={classes.Window} data-cursor="morph">
+      <div className={classes.Window} data-cursor="morph" data-cursor-pointer="dot">
         <span className={classes.Shine} />
 
         <CodeHeader activeIndex={activeIndex} setActiveIndex={changeActiveIndex} />

@@ -126,18 +126,161 @@ const useStretch = (x, y, enabledRef, maxStretch) => {
   return { rotate, scaleX, scaleY };
 };
 
+// The aura is a soft body: a ring of points that each spring towards their place
+// around the pointer. Points near the top are looser than those near the bottom, so
+// it moves like a jelly, with the top trailing and wobbling behind the pointer.
+// It is drawn inside a box matching the hovered element, which clips it.
+// Size of the aura as a share of the hovered element's size
+const auraScale = 0.75;
+const auraPoints = 14;
+const auraTopStiffness = 220;
+const auraBottomStiffness = 1400;
+// Below 1 so the springs overshoot slightly and the blob jiggles as it settles
+const auraDampingRatio = 0.45;
+// How far a point may trail its resting place, as a share of the radius
+const auraMaxLag = 1.1;
+const auraSubsteps = 4;
+
+// Resting places as directions, scaled by the hovered element's size each frame
+const auraRest = Array.from({ length: auraPoints }, (_, i) => {
+  const angle = (i / auraPoints) * Math.PI * 2;
+  // 0 at the top of the blob, 1 at the bottom
+  const depth = (Math.sin(angle) + 1) / 2;
+  const stiffness = auraTopStiffness + (auraBottomStiffness - auraTopStiffness) * depth;
+
+  return {
+    x: Math.cos(angle),
+    y: Math.sin(angle),
+    stiffness,
+    damping: 2 * auraDampingRatio * Math.sqrt(stiffness),
+  };
+});
+
+// A smooth closed curve through the points (Catmull-Rom converted to cubic Béziers)
+const smoothPath = (points) => {
+  const n = points.length;
+  const at = (i) => points[(i + n) % n];
+  let d = `M${at(0).x.toFixed(1)},${at(0).y.toFixed(1)}`;
+
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+
+    d += `C${(p1.x + (p2.x - p0.x) / 6).toFixed(1)},${(p1.y + (p2.y - p0.y) / 6).toFixed(1)} ${(
+      p2.x -
+      (p3.x - p1.x) / 6
+    ).toFixed(1)},${(p2.y - (p3.y - p1.y) / 6).toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+
+  return d + "Z";
+};
+
+// boxRef holds the hovered element's { left, top, width, height, borderRadius }
+const Aura = ({ x, y, boxRef, isVisible }) => {
+  const clipRef = useRef(null);
+  const pathRef = useRef(null);
+  // Positions on screen, so the points keep their momentum as the pointer moves
+  const points = useRef(null);
+  const wasVisible = useRef(false);
+  const lastBox = useRef(null);
+
+  useAnimationFrame((time, delta) => {
+    const box = boxRef.current;
+    if (!box) return;
+
+    const px = x.get();
+    const py = y.get();
+
+    // Start collapsed on the pointer each time the aura appears, so it swells out
+    if (!points.current || (isVisible && !wasVisible.current)) {
+      points.current = auraRest.map(() => ({ x: px, y: py, vx: 0, vy: 0 }));
+    }
+    wasVisible.current = isVisible;
+
+    // Keep the clipping box on the element, which moves when the page scrolls
+    const clip = clipRef.current;
+    if (clip && lastBox.current !== box) {
+      lastBox.current = box;
+      clip.style.left = `${box.left}px`;
+      clip.style.top = `${box.top}px`;
+      clip.style.width = `${box.width}px`;
+      clip.style.height = `${box.height}px`;
+      clip.style.borderRadius = `${box.borderRadius}px`;
+    }
+
+    const radiusX = (box.width * auraScale) / 2;
+    const radiusY = (box.height * auraScale) / 2;
+    const dt = Math.min(delta / 1000, 1 / 30) / auraSubsteps;
+    const maxLag = Math.min(radiusX, radiusY) * auraMaxLag;
+
+    points.current.forEach((point, i) => {
+      const { x: rx, y: ry, stiffness, damping } = auraRest[i];
+      const tx = px + rx * radiusX;
+      const ty = py + ry * radiusY;
+
+      for (let step = 0; step < auraSubsteps; step++) {
+        point.vx += ((tx - point.x) * stiffness - point.vx * damping) * dt;
+        point.vy += ((ty - point.y) * stiffness - point.vy * damping) * dt;
+        point.x += point.vx * dt;
+        point.y += point.vy * dt;
+      }
+
+      // Keep fast flicks from tearing the blob apart
+      const lag = Math.hypot(point.x - tx, point.y - ty);
+      if (lag > maxLag) {
+        point.x = tx + ((point.x - tx) / lag) * maxLag;
+        point.y = ty + ((point.y - ty) / lag) * maxLag;
+      }
+    });
+
+    // Draw relative to the clipping box
+    pathRef.current?.setAttribute(
+      "d",
+      smoothPath(points.current.map((point) => ({ x: point.x - box.left, y: point.y - box.top })))
+    );
+  });
+
+  return (
+    <motion.div
+      ref={clipRef}
+      className={classes.Aura}
+      initial={false}
+      animate={{ opacity: isVisible ? 1 : 0 }}
+      transition={transition}
+    >
+      <svg className={classes.AuraShape}>
+        <defs>
+          <radialGradient id="cursor-aura-fill">
+            <stop offset="0%" stopColor="white" stopOpacity="0.2" />
+            <stop offset="55%" stopColor="white" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="white" stopOpacity="0.03" />
+          </radialGradient>
+        </defs>
+        <path ref={pathRef} fill="url(#cursor-aura-fill)" />
+      </svg>
+    </motion.div>
+  );
+};
+
 const Cursor = () => {
   const [isDefaultMode, setIsDefaultMode] = useState(true);
   const [hasFinePointer, setHasFinePointer] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  // In magnet mode the cursor is pulled onto the element, so a dot marks the real pointer
+  // In magnet mode the cursor is pulled onto the element, so a faint aura marks the real pointer
   const [isMagnet, setIsMagnet] = useState(false);
+  // How a magnet element marks the real pointer: a soft aura, or with
+  // data-cursor-pointer="dot" the plain dot
+  const [pointerStyle, setPointerStyle] = useState("aura");
+  // The element the aura is clipped to
+  const auraBox = useRef(null);
 
   const cursorX = useSpring(0, { stiffness: 2000, damping: 100 });
   const cursorY = useSpring(0, { stiffness: 2000, damping: 100 });
   const ringX = useSpring(0, { stiffness: 750, damping: 100 });
   const ringY = useSpring(0, { stiffness: 750, damping: 100 });
-  // The dot tracks the pointer directly, with no easing
+  // The pointer's real position, tracked directly with no easing
   const dotX = useMotionValue(0);
   const dotY = useMotionValue(0);
 
@@ -267,6 +410,9 @@ const Cursor = () => {
       canStretch.current = mode !== "morph" && mode !== "outline";
       isMorphed.current = mode === "morph";
       setIsMagnet(mode === "morph");
+      if (mode === "morph") {
+        setPointerStyle(element.getAttribute("data-cursor-pointer") === "dot" ? "dot" : "aura");
+      }
 
       if (mode === "morph") {
         const rect = element.getBoundingClientRect();
@@ -287,6 +433,26 @@ const Cursor = () => {
         cursorY.set(rect.top + rect.height / 2);
         ringX.set(rect.left + rect.width / 2);
         ringY.set(rect.top + rect.height / 2);
+
+        const box = auraBox.current;
+        const elementRadius = resolveRadius(computed, rect);
+        // Only swap in a new box when the element has moved, so the aura can skip restyling
+        if (
+          !box ||
+          box.left !== rect.left ||
+          box.top !== rect.top ||
+          box.width !== rect.width ||
+          box.height !== rect.height ||
+          box.borderRadius !== elementRadius
+        ) {
+          auraBox.current = {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            borderRadius: elementRadius,
+          };
+        }
 
         applyCursor({
           ...defaultCursorStyles,
@@ -450,11 +616,15 @@ const Cursor = () => {
         animate={ringConfig}
         transition={transition}
       />
+      <Aura x={dotX} y={dotY} boxRef={auraBox} isVisible={isMagnet && pointerStyle === "aura"} />
       <motion.div
         className={classes.Dot}
         style={{ left: dotX, top: dotY }}
         initial={false}
-        animate={{ opacity: isMagnet ? 1 : 0, scale: isMagnet ? 1 : 0 }}
+        animate={{
+          opacity: isMagnet && pointerStyle === "dot" ? 1 : 0,
+          scale: isMagnet && pointerStyle === "dot" ? 1 : 0,
+        }}
         transition={transition}
       />
     </Fragment>
