@@ -13,7 +13,7 @@
 .Window {
   background: var(--code-background);
   color: var(--code-text-dark);
-  border-radius: var(--border-radius);
+  @include squircle;
   overflow: hidden;
   border: var(--code-border);
   box-shadow: var(--box-shadow-large);

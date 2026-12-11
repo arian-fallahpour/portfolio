@@ -130,11 +130,16 @@ const Cursor = () => {
   const [isDefaultMode, setIsDefaultMode] = useState(true);
   const [hasFinePointer, setHasFinePointer] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  // In magnet mode the cursor is pulled onto the element, so a dot marks the real pointer
+  const [isMagnet, setIsMagnet] = useState(false);
 
   const cursorX = useSpring(0, { stiffness: 2000, damping: 100 });
   const cursorY = useSpring(0, { stiffness: 2000, damping: 100 });
   const ringX = useSpring(0, { stiffness: 750, damping: 100 });
   const ringY = useSpring(0, { stiffness: 750, damping: 100 });
+  // The dot tracks the pointer directly, with no easing
+  const dotX = useMotionValue(0);
+  const dotY = useMotionValue(0);
 
   const [cursorConfig, setCursorConfig] = useState(defaultCursorStyles);
   const [ringConfig, setRingConfig] = useState(defaultRingStyles);
@@ -144,7 +149,74 @@ const Cursor = () => {
   // Only the free floating cursor stretches, shapes snapped onto an element do not
   const canStretch = useRef(true);
 
-  const cursorStretch = useStretch(cursorX, cursorY, canStretch, 0.5);
+  // The animated size of the cursor, read back from framer so the position can follow it
+  const cursorSize = useRef({
+    width: defaultCursorStyles.width,
+    height: defaultCursorStyles.height,
+    scale: 1,
+  });
+  const isMorphed = useRef(false);
+  // Last direction from the drawn cursor towards the pointer, kept for when the two meet
+  const approach = useRef({ x: 0, y: 0 });
+  // The shape is only stretched once it is back to its resting size
+  const canStretchCursor = useRef(true);
+
+  // Where the cursor is actually drawn. After leaving a morph element the position
+  // springs back far faster than the shape shrinks, which would centre the still large
+  // blob on the pointer. Instead hold the blob back so its leading edge never passes
+  // the pointer, letting it collapse into the pointer as it shrinks.
+  const cursorLeft = useMotionValue(0);
+  const cursorTop = useMotionValue(0);
+
+  useAnimationFrame(() => {
+    const x = cursorX.get();
+    const y = cursorY.get();
+
+    if (isMorphed.current) {
+      canStretchCursor.current = false;
+      setIfChanged(cursorLeft, x);
+      setIfChanged(cursorTop, y);
+      return;
+    }
+
+    const pointerX = dotX.get();
+    const pointerY = dotY.get();
+    const distance = Math.hypot(pointerX - x, pointerY - y);
+
+    // Take the heading from where the shape is drawn, not from the spring: the spring
+    // ends up right on the pointer, where the slightest movement would flip the heading
+    // and swing the shape around the pointer
+    const fromX = pointerX - cursorLeft.get();
+    const fromY = pointerY - cursorTop.get();
+    const fromDistance = Math.hypot(fromX, fromY);
+
+    if (fromDistance > 1) {
+      approach.current = { x: fromX / fromDistance, y: fromY / fromDistance };
+    }
+
+    const { width, height, scale } = cursorSize.current;
+    const { x: ux, y: uy } = approach.current;
+
+    // How much further the shape reaches towards the pointer than the resting cursor does
+    const reach =
+      ((Math.abs(ux) * Math.max(width - defaultCursorStyles.width, 0) +
+        Math.abs(uy) * Math.max(height - defaultCursorStyles.height, 0)) /
+        2) *
+      scale;
+
+    const isHeldBack = reach > 0.5 && distance < reach;
+    canStretchCursor.current = canStretch.current && !isHeldBack;
+
+    if (isHeldBack) {
+      setIfChanged(cursorLeft, pointerX - ux * reach);
+      setIfChanged(cursorTop, pointerY - uy * reach);
+    } else {
+      setIfChanged(cursorLeft, x);
+      setIfChanged(cursorTop, y);
+    }
+  });
+
+  const cursorStretch = useStretch(cursorLeft, cursorTop, canStretchCursor, 0.5);
   const ringStretch = useStretch(ringX, ringY, canStretch, 0.75);
 
   useEffect(() => {
@@ -181,20 +253,9 @@ const Cursor = () => {
       setCursorConfig((prev) => (sameConfig(prev, next) ? prev : next));
     const applyRing = (next) => setRingConfig((prev) => (sameConfig(prev, next) ? prev : next));
 
-    const handleMouseMove = (e) => {
-      // Place the cursor at the pointer on the first move instead of easing to it
-      if (!hasMoved.current) {
-        hasMoved.current = true;
-
-        cursorX.jump(e.clientX);
-        cursorY.jump(e.clientY);
-        ringX.jump(e.clientX);
-        ringY.jump(e.clientY);
-
-        setIsVisible(true);
-      }
-
-      const element = e.target.closest && e.target.closest("[data-cursor]");
+    // Restyle the cursor for whatever is under the pointer at (clientX, clientY)
+    const updateCursor = (target, clientX, clientY) => {
+      const element = target?.closest && target.closest("[data-cursor]");
       const mode = element?.getAttribute("data-cursor");
 
       if (!mode) {
@@ -204,6 +265,8 @@ const Cursor = () => {
       }
 
       canStretch.current = mode !== "morph" && mode !== "outline";
+      isMorphed.current = mode === "morph";
+      setIsMagnet(mode === "morph");
 
       if (mode === "morph") {
         const rect = element.getBoundingClientRect();
@@ -266,10 +329,10 @@ const Cursor = () => {
           opacity: 1,
         });
       } else {
-        cursorX.set(e.clientX);
-        cursorY.set(e.clientY);
-        ringX.set(e.clientX);
-        ringY.set(e.clientY);
+        cursorX.set(clientX);
+        cursorY.set(clientY);
+        ringX.set(clientX);
+        ringY.set(clientY);
 
         applyCursor({
           ...defaultCursorStyles,
@@ -280,6 +343,39 @@ const Cursor = () => {
           scale: isMouseDown.current ? 0.5 : 1,
         });
       }
+    };
+
+    const handleMouseMove = (e) => {
+      dotX.set(e.clientX);
+      dotY.set(e.clientY);
+
+      // Place the cursor at the pointer on the first move instead of easing to it
+      if (!hasMoved.current) {
+        hasMoved.current = true;
+
+        cursorX.jump(e.clientX);
+        cursorY.jump(e.clientY);
+        ringX.jump(e.clientX);
+        ringY.jump(e.clientY);
+
+        setIsVisible(true);
+      }
+
+      updateCursor(e.target, e.clientX, e.clientY);
+    };
+
+    // Scrolling moves the page under a still pointer without firing mousemove, so
+    // re-check what's under it (once per frame) and follow elements as they move
+    let scrollFrame = null;
+    const handleScroll = () => {
+      if (!hasMoved.current || scrollFrame !== null) return;
+
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        const x = dotX.get();
+        const y = dotY.get();
+        updateCursor(document.elementFromPoint(x, y), x, y);
+      });
     };
 
     const onMouseDownHandler = (e) => {
@@ -303,15 +399,18 @@ const Cursor = () => {
     };
 
     document.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("scroll", handleScroll, { capture: true, passive: true });
     document.addEventListener("mousedown", onMouseDownHandler);
     document.addEventListener("mouseup", onMouseUpHandler);
 
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("scroll", handleScroll, { capture: true });
+      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
       document.removeEventListener("mousedown", onMouseDownHandler);
       document.removeEventListener("mouseup", onMouseUpHandler);
     };
-  }, [cursorX, cursorY, ringX, ringY, isDefaultMode, hasFinePointer]);
+  }, [cursorX, cursorY, ringX, ringY, dotX, dotY, isDefaultMode, hasFinePointer]);
 
   if (!hasFinePointer || !isVisible) return null;
 
@@ -320,8 +419,8 @@ const Cursor = () => {
       <motion.div
         className={classes.Cursor}
         style={{
-          left: cursorX,
-          top: cursorY,
+          left: cursorLeft,
+          top: cursorTop,
           rotate: cursorStretch.rotate,
           scaleX: cursorStretch.scaleX,
           scaleY: cursorStretch.scaleY,
@@ -330,6 +429,12 @@ const Cursor = () => {
         initial={false}
         animate={cursorConfig}
         transition={transition}
+        onUpdate={(latest) => {
+          const size = cursorSize.current;
+          if (typeof latest.width === "number") size.width = latest.width;
+          if (typeof latest.height === "number") size.height = latest.height;
+          if (typeof latest.scale === "number") size.scale = latest.scale;
+        }}
       />
       <motion.div
         className={classes.Ring}
@@ -343,6 +448,13 @@ const Cursor = () => {
         transformTemplate={stretchTransform}
         initial={false}
         animate={ringConfig}
+        transition={transition}
+      />
+      <motion.div
+        className={classes.Dot}
+        style={{ left: dotX, top: dotY }}
+        initial={false}
+        animate={{ opacity: isMagnet ? 1 : 0, scale: isMagnet ? 1 : 0 }}
         transition={transition}
       />
     </Fragment>

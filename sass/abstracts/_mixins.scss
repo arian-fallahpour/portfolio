@@ -22,3 +22,15 @@
     }
   }
 }
+
+// Smooth (superellipse) corners. Squircle corners look tighter than circular
+// ones at the same radius, so the radius is scaled up where supported.
+// Browsers without corner-shape fall back to a regular border-radius.
+@mixin squircle($radius: var(--border-radius), $scale: 2) {
+  border-radius: $radius;
+
+  @supports (corner-shape: squircle) {
+    border-radius: calc(#{$radius} * #{$scale});
+    corner-shape: squircle;
+  }
+}
