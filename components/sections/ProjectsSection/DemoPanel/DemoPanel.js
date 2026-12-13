@@ -200,7 +200,7 @@ const DemoPanel = ({ projects, activeIndex, isPlaying, isVisible }) => {
         onMouseMove={moveHandler}
         onMouseLeave={leaveHandler}
         data-cursor="morph"
-        data-cursor-pointer="dot"
+        data-cursor-pointer="none"
       />
       <motion.div
         className={classes.Centre}
