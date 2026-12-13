@@ -1,110 +1,156 @@
+@use "@/sass/abstracts/mixins" as *;
+
 .Project {
-  &:hover .Shine,
-  &:focus-visible .Shine {
-    background-position: 200% 0;
-    transition: background-position 0.5s ease-in-out;
+  position: relative;
+  border-bottom: var(--border-stripes);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  // Marker on the centre stripe showing which project the panel is showing
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 0.3rem;
+    height: 0;
+    translate: 50% -50%;
+    border-radius: 22rem;
+    background: var(--color-primary);
+    transition: height 0.4s ease;
+
+    @include respond(1000px) {
+      display: none;
+    }
+  }
+
+  &.active::after {
+    height: 40%;
   }
 }
 
-.Magnetic {
-  position: relative;
+div.Link {
+  display: grid;
+  gap: var(--width-sm);
+  padding: var(--width-sm);
+  transition: background 0.3s ease;
 
-  border-radius: var(--border-radius);
-  overflow: hidden;
-
-  transition: scale 0.2s ease-in-out;
-  box-shadow: 0 2rem 4rem rgba(black, 0.2);
-
-  &:active {
-    scale: 0.98;
-    cursor: none;
+  &:hover,
+  &:focus-within {
+    @include backgroundStripes(rgba(0, 0, 0, 0.05));
   }
 }
 
-.Image {
-  height: var(--projects-image-height, 50rem);
-  width: auto;
+.Body {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
 
-  // Keeps a card from outgrowing narrow screens; object-fit crops instead
-  max-width: 80vw;
+  & > * {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+
+  :global(.li) {
+    font-size: var(--font-size-sm);
+  }
 }
 
-.Gradient,
-.Shine {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 100%;
+.Title {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
 }
 
-.Gradient {
-  background: linear-gradient(
-      to top,
-      rgba(var(--color-primary-rgb), 0.6) 0,
-      rgba(var(--color-primary-rgb), 0.6) 5%,
-      transparent 25%
-    ),
-    linear-gradient(to top, rgba(black, 0.9) 0, rgba(black, 0.9) 20%, transparent 25%);
-  mask-image: radial-gradient(circle at 50% 125%, black 0, transparent 50%);
-}
-
-.Shine {
-  filter: blur(30px);
-  background: linear-gradient(
-    65deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.1) 45%,
-    rgba(255, 255, 255, 0.1) 55%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  background-position: -100% 0;
-  background-size: 50%;
-  background-repeat: no-repeat;
-
-  pointer-events: none;
-}
-
-.Content {
-  position: relative;
-  height: 100%;
-  width: 100%;
+// Number sits just above the name
+.Heading {
+  flex: 1;
+  display: grid;
+  gap: 0.4rem;
 
   & > :global(.header) {
-    color: var(--text-color-title-light);
-    left: 50%;
-    translate: -50% 0;
-    bottom: 8rem;
-    position: absolute;
+    transition: color 0.3s ease;
+  }
+
+  .active & > :global(.header) {
+    color: var(--color-primary);
+  }
+}
+
+.LinkMagnetic {
+  flex: none;
+}
+
+a.LinkButton {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 100%;
+  border: var(--border-stripes);
+  color: var(--color-primary);
+  transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+
+  & > svg {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+
+  .Link:hover &,
+  &:focus-visible {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-background-primary);
   }
 }
 
 .Skills {
   display: flex;
-
-  background-color: var(--color-background-primary);
-  border-radius: 22rem;
-
-  position: absolute;
-  left: 50%;
-  bottom: var(--width-xs);
-  translate: -50% 0;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  list-style: none;
 }
 
 .Skill {
-  width: 5rem;
-  height: 5rem;
-  border-radius: 50%;
-
-  display: grid;
-  place-items: center;
-
-  &:not(:last-child) {
-    margin-right: -1rem;
-  }
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 1rem 0.3rem 0.6rem;
+  border-radius: 100rem;
+  border: 1px solid var(--color-primary);
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+  white-space: nowrap;
 
   & > svg {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 1.6rem;
+    height: 1.6rem;
   }
+}
+
+.Achievements {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.Inline {
+  display: none;
+  opacity: 0;
+  translate: 0 2rem;
+
+  @include respond(1000px) {
+    display: block;
+  }
+}
+
+.InlineMedia {
+  display: block;
+  width: 100%;
+  height: auto;
+  @include squircle;
+  border: var(--code-border);
+  box-shadow: var(--box-shadow-large);
+  background: var(--code-background);
 }
