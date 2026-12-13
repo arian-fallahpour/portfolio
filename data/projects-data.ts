@@ -30,7 +30,7 @@ const projectsData: ProjectType[] = [
       "Fine-tuned the 355M model on 1,100 instruction examples, plus a separate fine-tune that writes lyrics in an artist's style",
       "Wrote the sampling loop with temperature, top-k and repetition penalty, behind an interactive prompt CLI",
     ],
-    href: new URL("https://github.com/arian-fallahpour/ml-projects/tree/main/gpt_from_scratch"),
+    href: new URL("https://github.com/arian-fallahpour/ml-projects/tree/master/gpt_from_scratch"),
     demos: [{ src: "/videos/projects/gpt-from-scratch.mp4", aspectRatio: 16 / 9 }],
     posterSrc: "/images/projects/posters/gpt-from-scratch.jpg",
     posterAspectRatio: 16 / 9,
@@ -46,7 +46,7 @@ const projectsData: ProjectType[] = [
       "Used random crops, rotations and color jitter to curb overfitting on near-duplicate video frames",
     ],
     href: new URL(
-      "https://github.com/arian-fallahpour/ml-projects/tree/main/distracted_driver_detection"
+      "https://github.com/arian-fallahpour/ml-projects/tree/master/distracted_driver_detection"
     ),
     demos: [{ src: "/videos/projects/distracted-driver-detection.mp4", aspectRatio: 16 / 9 }],
     posterSrc: "/images/projects/posters/distracted-driver-detection.jpg",
@@ -80,7 +80,7 @@ const projectsData: ProjectType[] = [
       "Sends seat-open alerts by email through Azure Communication Services",
       "Paid alerts through Stripe checkout and webhooks",
     ],
-    href: new URL("https://coursetracker.ca/"),
+    href: new URL("https://github.com/arian-fallahpour/seat-tracker"),
     demos: [],
     posterSrc: courseTrackerImageSrc,
     posterAspectRatio: courseTrackerImageSrc.width / courseTrackerImageSrc.height,
