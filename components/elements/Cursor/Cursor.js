@@ -127,34 +127,111 @@ const useStretch = (x, y, enabledRef, maxStretch) => {
 };
 
 // The aura is a soft body: a ring of points that each spring towards their place
-// around the pointer. Points near the top are looser than those near the bottom, so
-// it moves like a jelly, with the top trailing and wobbling behind the pointer.
-// It is drawn inside a box matching the hovered element, which clips it.
+// around the pointer. How loose each point is depends on where it sits relative to
+// the direction of travel: points on the leading side hold tight while those on the
+// trailing side lag and wobble, so the whole blob moves like a jelly whichever way the
+// pointer goes. It is drawn inside a box matching the hovered element, which clips it.
 // Size of the aura as a share of the hovered element's size
 const auraScale = 0.75;
-const auraPoints = 14;
-const auraTopStiffness = 220;
-const auraBottomStiffness = 1400;
+const auraPoints = 16;
+const auraStiffness = 520;
+const auraLeadStiffness = 1300;
+const auraTrailStiffness = 170;
 // Below 1 so the springs overshoot slightly and the blob jiggles as it settles
 const auraDampingRatio = 0.45;
+// Pointer speed (px/s) at which the leading and trailing sides are fully apart
+const auraFullSpeed = 1200;
+// Seconds the tracked pointer velocity takes to catch up, so the heading does not flicker
+const auraVelocitySmoothing = 0.06;
 // How far a point may trail its resting place, as a share of the radius
 const auraMaxLag = 1.1;
 const auraSubsteps = 4;
+// Against an edge the aura is pressed flat like a soft ball: what the wall holds back
+// spreads out along the wall and into its corners, and the side facing away thins.
+// How much the side facing away from the wall thins, at full pressure
+const auraThinning = 0.3;
+// The most the free side may swell to make up for what the wall holds back
+const auraMaxSpread = 2.4;
+// How sharply the outline settles onto the wall: higher hugs flatter and fills
+// corners more fully
+const auraWallSharpness = 6;
+// Gap (px) kept between the outline and the element's edge
+const auraWallGap = 2;
+// Extra outline points per spring point, so flat walls and corners draw crisply
+const auraDetail = 4;
 
 // Resting places as directions, scaled by the hovered element's size each frame
 const auraRest = Array.from({ length: auraPoints }, (_, i) => {
   const angle = (i / auraPoints) * Math.PI * 2;
-  // 0 at the top of the blob, 1 at the bottom
-  const depth = (Math.sin(angle) + 1) / 2;
-  const stiffness = auraTopStiffness + (auraBottomStiffness - auraTopStiffness) * depth;
 
   return {
     x: Math.cos(angle),
     y: Math.sin(angle),
-    stiffness,
-    damping: 2 * auraDampingRatio * Math.sqrt(stiffness),
+    // A little uneven so neighbouring points drift apart and the outline ripples
+    variation: 1 + 0.15 * Math.sin(angle * 3 + 1),
   };
 });
+
+const smoothstep = (t) => t * t * (3 - 2 * t);
+
+// How far a ray from (x, y) heading (ux, uy) travels before leaving a rounded box
+const distanceToWall = (x, y, ux, uy, box) => {
+  const right = box.left + box.width;
+  const bottom = box.top + box.height;
+  const tx = ux > 0 ? (right - x) / ux : ux < 0 ? (box.left - x) / ux : Infinity;
+  const ty = uy > 0 ? (bottom - y) / uy : uy < 0 ? (box.top - y) / uy : Infinity;
+  const t = Math.max(Math.min(tx, ty), 0);
+
+  // A rounded corner cuts the box short: leave through its quarter circle instead
+  const r = Math.min(box.borderRadius, box.width / 2, box.height / 2);
+  if (r <= 0) return t;
+
+  const hx = x + ux * t;
+  const hy = y + uy * t;
+  const ox = hx < box.left + r ? box.left + r : hx > right - r ? right - r : null;
+  const oy = hy < box.top + r ? box.top + r : hy > bottom - r ? bottom - r : null;
+  if (ox === null || oy === null) return t;
+
+  // Furthest crossing of the ray with the corner's circle
+  const dx = x - ox;
+  const dy = y - oy;
+  const b = dx * ux + dy * uy;
+  const c = dx * dx + dy * dy - r * r;
+  const disc = b * b - c;
+  return disc < 0 ? t : Math.max(-b + Math.sqrt(disc), 0);
+};
+
+// Point on a closed Catmull-Rom curve through the points, a share t past point i
+const curveAt = (points, i, t) => {
+  const n = points.length;
+  const p0 = points[(i - 1 + n) % n];
+  const p1 = points[i];
+  const p2 = points[(i + 1) % n];
+  const p3 = points[(i + 2) % n];
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const at = (a, b, c, d) =>
+    0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+
+  return { x: at(p0.x, p1.x, p2.x, p3.x), y: at(p0.y, p1.y, p2.y, p3.y) };
+};
+
+// Twice the area enclosed by a closed outline (shoelace)
+const outlineArea = (points) => {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(area);
+};
+
+// Eases a length onto a limit: unchanged well short of it, never past it
+const softLimit = (length, limit) =>
+  limit <= 0
+    ? 0
+    : length / Math.pow(1 + Math.pow(length / limit, auraWallSharpness), 1 / auraWallSharpness);
 
 // A smooth closed curve through the points (Catmull-Rom converted to cubic Béziers)
 const smoothPath = (points) => {
@@ -185,6 +262,8 @@ const Aura = ({ x, y, boxRef, isVisible }) => {
   const points = useRef(null);
   const wasVisible = useRef(false);
   const lastBox = useRef(null);
+  // The pointer's smoothed velocity, which decides the leading and trailing sides
+  const velocity = useRef({ x: 0, y: 0, lastX: 0, lastY: 0 });
 
   useAnimationFrame((time, delta) => {
     const box = boxRef.current;
@@ -192,10 +271,12 @@ const Aura = ({ x, y, boxRef, isVisible }) => {
 
     const px = x.get();
     const py = y.get();
+    const pointer = velocity.current;
 
     // Start collapsed on the pointer each time the aura appears, so it swells out
     if (!points.current || (isVisible && !wasVisible.current)) {
       points.current = auraRest.map(() => ({ x: px, y: py, vx: 0, vy: 0 }));
+      Object.assign(pointer, { x: 0, y: 0, lastX: px, lastY: py });
     }
     wasVisible.current = isVisible;
 
@@ -210,15 +291,43 @@ const Aura = ({ x, y, boxRef, isVisible }) => {
       clip.style.borderRadius = `${box.borderRadius}px`;
     }
 
+    const seconds = Math.min(delta / 1000, 1 / 30);
+    const lastX = pointer.lastX;
+    const lastY = pointer.lastY;
+    if (seconds > 0) {
+      const ease = 1 - Math.exp(-seconds / auraVelocitySmoothing);
+      pointer.x += ((px - pointer.lastX) / seconds - pointer.x) * ease;
+      pointer.y += ((py - pointer.lastY) / seconds - pointer.y) * ease;
+    }
+    pointer.lastX = px;
+    pointer.lastY = py;
+
+    const speed = Math.hypot(pointer.x, pointer.y);
+    const spread = Math.min(speed / auraFullSpeed, 1);
+    const headingX = speed > 0 ? pointer.x / speed : 0;
+    const headingY = speed > 0 ? pointer.y / speed : 0;
+
     const radiusX = (box.width * auraScale) / 2;
     const radiusY = (box.height * auraScale) / 2;
-    const dt = Math.min(delta / 1000, 1 / 30) / auraSubsteps;
+
+    const dt = seconds / auraSubsteps;
     const maxLag = Math.min(radiusX, radiusY) * auraMaxLag;
 
     points.current.forEach((point, i) => {
-      const { x: rx, y: ry, stiffness, damping } = auraRest[i];
+      const { x: rx, y: ry, variation } = auraRest[i];
       const tx = px + rx * radiusX;
       const ty = py + ry * radiusY;
+
+      // +1 on the side the pointer is heading towards, -1 on the side it leaves behind
+      const alignment = rx * headingX + ry * headingY;
+      const stiffness =
+        (auraStiffness +
+          spread *
+            (alignment > 0
+              ? alignment * (auraLeadStiffness - auraStiffness)
+              : alignment * (auraStiffness - auraTrailStiffness))) *
+        variation;
+      const damping = 2 * auraDampingRatio * Math.sqrt(stiffness);
 
       for (let step = 0; step < auraSubsteps; step++) {
         point.vx += ((tx - point.x) * stiffness - point.vx * damping) * dt;
@@ -235,11 +344,74 @@ const Aura = ({ x, y, boxRef, isVisible }) => {
       }
     });
 
-    // Draw relative to the clipping box
-    pathRef.current?.setAttribute(
-      "d",
-      smoothPath(points.current.map((point) => ({ x: point.x - box.left, y: point.y - box.top })))
+    // The free outline, traced finely, as rays out from the pointer with the room each
+    // ray has before it meets the element's edge
+    const rays = [];
+    points.current.forEach((_, i) => {
+      for (let k = 0; k < auraDetail; k++) {
+        const { x: cx, y: cy } = curveAt(points.current, i, k / auraDetail);
+        const ox = cx - px;
+        const oy = cy - py;
+        const length = Math.hypot(ox, oy);
+        const ux = length > 0 ? ox / length : 1;
+        const uy = length > 0 ? oy / length : 0;
+        const room = Math.max(distanceToWall(px, py, ux, uy, box) - auraWallGap, 0);
+        rays.push({ ux, uy, length, room });
+      }
+    });
+
+    const place = (scaleFor) =>
+      rays.map((ray, i) => {
+        const length = softLimit(ray.length * scaleFor(ray, i), ray.room);
+        return { x: px + ray.ux * length, y: py + ray.uy * length };
+      });
+
+    // Which way the walls push, and how much of the aura they hold back
+    const freeArea = outlineArea(
+      rays.map((ray) => ({ x: ray.ux * ray.length, y: ray.uy * ray.length }))
     );
+    let pushX = 0;
+    let pushY = 0;
+    rays.forEach((ray) => {
+      const held = ray.length - softLimit(ray.length, ray.room);
+      pushX += ray.ux * held;
+      pushY += ray.uy * held;
+    });
+    const held = freeArea > 0 ? 1 - outlineArea(place(() => 1)) / freeArea : 0;
+    const pressure = smoothstep(Math.min(Math.max(held, 0) / 0.3, 1));
+    const push = Math.hypot(pushX, pushY);
+    const wallX = push > 0 ? pushX / push : 0;
+    const wallY = push > 0 ? pushY / push : 0;
+
+    // Swell the rays the more they face the wall, and thin those facing away from it,
+    // by however much keeps the area what it was. Rays that meet the wall just press
+    // flatter against it, so the spare area runs along the wall and into its corners.
+    const shape = (spread) => (ray) => {
+      const facing = ray.ux * wallX + ray.uy * wallY;
+      const away = Math.max(-facing, 0);
+      const swell = 1 + ((spread - 1) * (1 + facing)) / 2;
+      return swell * (1 - auraThinning * pressure * away);
+    };
+
+    let low = 1;
+    let high = auraMaxSpread;
+    if (pressure > 0 && outlineArea(place(shape(high))) > freeArea) {
+      for (let step = 0; step < 8; step++) {
+        const mid = (low + high) / 2;
+        if (outlineArea(place(shape(mid))) < freeArea) low = mid;
+        else high = mid;
+      }
+    } else {
+      low = pressure > 0 ? auraMaxSpread : 1;
+    }
+
+    // Draw relative to the clipping box
+    const drawn = place(shape(low)).map((point) => ({
+      x: point.x - box.left,
+      y: point.y - box.top,
+    }));
+
+    pathRef.current?.setAttribute("d", smoothPath(drawn));
   });
 
   return (
