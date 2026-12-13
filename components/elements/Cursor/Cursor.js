@@ -443,7 +443,7 @@ const Cursor = () => {
   // In magnet mode the cursor is pulled onto the element, so a faint aura marks the real pointer
   const [isMagnet, setIsMagnet] = useState(false);
   // How a magnet element marks the real pointer: a soft aura, or with
-  // data-cursor-pointer="dot" the plain dot
+  // data-cursor-pointer="dot" the plain dot, and data-cursor-pointer="none" neither
   const [pointerStyle, setPointerStyle] = useState("aura");
   // The element the aura is clipped to
   const auraBox = useRef(null);
@@ -583,7 +583,8 @@ const Cursor = () => {
       isMorphed.current = mode === "morph";
       setIsMagnet(mode === "morph");
       if (mode === "morph") {
-        setPointerStyle(element.getAttribute("data-cursor-pointer") === "dot" ? "dot" : "aura");
+        const pointer = element.getAttribute("data-cursor-pointer");
+        setPointerStyle(pointer === "dot" || pointer === "none" ? pointer : "aura");
       }
 
       if (mode === "morph") {
