@@ -1,78 +1,81 @@
-section.ProjectsSection {
-  // Fallback first: browsers without small-viewport units keep 100vh
-  --projects-panel-height: 100vh;
-  --projects-panel-height: 100svh;
-  // Cards fill the pinned panel, which is what gives the row something to travel
-  --projects-image-height: min(80rem, calc(var(--projects-panel-height) - 20rem));
+@use "@/sass/abstracts/mixins" as *;
 
-  background-color: var(--color-background-primary);
-  z-index: calc(var(--z-index-stripes) + 1);
+section.ProjectsSection {
+  max-width: var(--width-section-max);
+  padding: 0;
+  gap: 0;
   border-bottom: var(--border-stripes);
   margin-bottom: var(--width-sm);
 
-  display: block;
-  padding: 0;
+  // Full-width top border, wider than the section itself
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: 100vw;
+    border-top: var(--border-stripes);
+    z-index: calc(var(--z-index-stripes) + 2);
+  }
 
-  & :global(.section.section-header) {
+  @include respond(1000px) {
+    background: var(--color-background-primary);
+    z-index: 10;
+  }
+}
+
+// Same treatment as the Experience header: a solid band so the centre stripe
+// doesn't run through the title
+.Header {
+  position: relative;
+  z-index: calc(var(--z-index-stripes) + 1);
+  padding: var(--width-sm);
+  text-align: center;
+  background: var(--color-background-primary);
+  border-bottom: var(--border-stripes);
+  border-left: var(--border-stripes);
+  border-right: var(--border-stripes);
+
+  & > * {
     opacity: 0;
     translate: 0 2rem;
   }
 }
 
-.Divider {
-  display: block;
-  position: absolute;
-  top: 0;
-  left: 50%;
-  translate: -50% 0;
-  border-top: var(--border-stripes);
-  width: 100vw;
-}
-
-// Fills the viewport and stays pinned for the whole height of the section
-.Panel {
-  position: sticky;
-  top: 0;
-  height: var(--projects-panel-height);
-
-  display: flex;
-  flex-direction: column;
-  gap: var(--width-section-gap);
-  padding-top: var(--width-section-padding);
-  padding-bottom: var(--width-section-padding);
-  overflow: hidden;
-}
-
-.Header {
-  padding-left: var(--width-section-padding);
-  padding-right: var(--width-section-padding);
-
-  opacity: 0;
-  translate: 0 2rem;
-}
-
-.Viewport {
-  flex: 1;
-  min-height: 0;
-
-  display: flex;
-  align-items: center;
-}
-
-.Track {
-  display: flex;
-  align-items: center;
-  gap: var(--width-sm);
-
-  padding-left: var(--width-section-padding);
-  padding-right: var(--width-section-padding);
-  width: max-content;
-  will-change: transform;
-}
-
-.Project {
+// Two halves split by the page's centre stripe: projects on the left, demo on the right
+.Main {
   position: relative;
+  z-index: calc(var(--z-index-stripes) + 2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 
-  opacity: 0;
-  translate: 0 2rem;
+  @include respond(1000px) {
+    grid-template-columns: 1fr;
+    border-left: var(--border-stripes);
+    border-right: var(--border-stripes);
+  }
+}
+
+.List {
+  display: grid;
+  list-style: none;
+}
+
+.Media {
+  min-height: 50rem;
+  display: grid;
+  align-items: start;
+  padding: calc(2 * var(--width-section-gap)) var(--width-section-gap);
+
+  @include backgroundStripes(rgba(0, 0, 0, 0.04));
+
+  @include respond(1000px) {
+    display: none;
+  }
+}
+
+.PanelFollow {
+  display: grid;
+  justify-items: center;
 }
